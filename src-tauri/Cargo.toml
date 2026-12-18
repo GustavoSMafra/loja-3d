@@ -1,6 +1,6 @@
 [package]
 name = "loja-3d"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lumeli Ateliê - custos e precificação"
 authors = ["Lumeli Ateliê"]
 edition = "2024"
