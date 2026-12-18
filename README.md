@@ -1,4 +1,4 @@
-# Loja 3D
+# Lumeli Ateliê
 
 App desktop (Windows) para calcular custos e preço de venda de peças impressas em 3D.
 Baseado na planilha "Custos e Precificação - Impressão 3D" (markup divisor com as faixas de taxa da Shopee).
