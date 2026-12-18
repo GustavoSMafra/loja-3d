@@ -1,16 +1,52 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import "./App.css";
+import logo from "./assets/logo.png";
 import * as store from "./lib/store";
+import { deleteStored, filesSupported } from "./lib/files";
 import { confirmDialog, exportBackup, pickBackup } from "./lib/system";
-import type { AppData, Channel, Material, Product, Settings } from "./lib/types";
+import type { AppData, Attachment, Channel, Material, Product, Sale, Settings } from "./lib/types";
+import { IconChevron, IconInventory, IconMaterials, IconProducts, IconSales, IconSettings } from "./components/Icons";
 import { MaterialsPage } from "./pages/MaterialsPage";
 import { ProductEditor } from "./pages/ProductEditor";
 import { ProductsPage } from "./pages/ProductsPage";
+import { SalesPage } from "./pages/SalesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
-type View = { page: "products" } | { page: "product"; id: string } | { page: "materials" } | { page: "settings" };
+type View = { page: "products" } | { page: "product"; id: string } | { page: "materials" } | { page: "settings" } | { page: "sales" };
+
+/** Menu: grupos (pai) com submenus. Para criar outro grupo, basta adicionar aqui. */
+const NAV: {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  items: { page: "products" | "materials" | "settings" | "sales"; label: string; icon: ReactNode }[];
+}[] = [
+  {
+    id: "inventory",
+    label: "Inventário",
+    icon: <IconInventory />,
+    items: [
+      { page: "products", label: "Produtos", icon: <IconProducts /> },
+      { page: "materials", label: "Materiais", icon: <IconMaterials /> },
+      { page: "settings", label: "Configurações dos produtos", icon: <IconSettings /> },
+    ],
+  },
+  {
+    id: "sales",
+    label: "Vendas",
+    icon: <IconSales />,
+    items: [{ page: "sales", label: "Dashboard vendas", icon: <IconSales /> }],
+  },
+];
 
 export default function App() {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("loja3d:sidebarCollapsed") === "1");
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      localStorage.setItem("loja3d:sidebarCollapsed", c ? "0" : "1");
+      return !c;
+    });
   const [data, setData] = useState<AppData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ page: "products" });
@@ -52,6 +88,8 @@ export default function App() {
     const p: Product = {
       id: crypto.randomUUID(),
       name: "",
+      photos: [],
+      models: [],
       channelId: s.defaultChannelId,
       quantity: 1,
       filamentId: s.defaultFilamentId,
@@ -72,16 +110,46 @@ export default function App() {
   };
 
   const duplicateProduct = (p: Product) => {
-    const copy = { ...p, id: crypto.randomUUID(), name: `${p.name} (cópia)`, materials: p.materials.map((u) => ({ ...u })) };
+    const copy: Product = {
+      ...p,
+      id: crypto.randomUUID(),
+      name: `${p.name} (cópia)`,
+      materials: p.materials.map((u) => ({ ...u })),
+      // arquivos compartilhados com o original: só saem do disco quando nenhum produto usa mais
+      photos: p.photos.map((a) => ({ ...a, id: crypto.randomUUID() })),
+      models: p.models.map((a) => ({ ...a, id: crypto.randomUUID() })),
+    };
     saveProduct(copy);
     setView({ page: "product", id: copy.id });
     setToast({ text: "Produto duplicado" });
   };
 
+  /** Apaga do disco os arquivos que nenhum produto usa mais. */
+  const cleanupFiles = (files: Attachment[], products: Product[]) => {
+    if (!filesSupported) return;
+    const inUse = new Set(products.flatMap((p) => [...p.photos, ...p.models].map((a) => a.stored)));
+    for (const stored of new Set(files.map((a) => a.stored))) {
+      if (!inUse.has(stored)) deleteStored(stored).catch(() => {});
+    }
+  };
+
+  /** Anexos removidos de um produto aberto (o estado ainda tem os arquivos antigos). */
+  const filesRemovedFrom = (p: Product, files: Attachment[]) => {
+    const ids = new Set(files.map((a) => a.id));
+    const others = data.products.map((x) =>
+      x.id === p.id
+        ? { ...x, photos: x.photos.filter((a) => !ids.has(a.id)), models: x.models.filter((a) => !ids.has(a.id)) }
+        : x,
+    );
+    cleanupFiles(files, others);
+  };
+
   const removeProduct = async (p: Product) => {
     if (!(await confirmDialog(`Excluir o produto "${p.name || "sem nome"}"? Isso não pode ser desfeito.`))) return;
-    setData((d) => d && { ...d, products: d.products.filter((x) => x.id !== p.id) });
+    const rest = data.products.filter((x) => x.id !== p.id);
+    setData((d) => d && { ...d, products: rest });
     store.deleteProduct(p.id);
+    cleanupFiles([...p.photos, ...p.models], rest);
     setView({ page: "products" });
   };
 
@@ -98,6 +166,17 @@ export default function App() {
     if (!(await confirmDialog(msg))) return;
     setData((d) => d && { ...d, materials: d.materials.filter((x) => x.id !== m.id) });
     store.deleteMaterial(m.id);
+  };
+
+  const saveSale = (v: Sale) => {
+    setData((d) => d && { ...d, sales: upsert(d.sales, v) });
+    store.saveSale(v);
+  };
+
+  const removeSale = async (v: Sale) => {
+    if (!(await confirmDialog(`Excluir a venda de "${v.customer || "sem cliente"}"?`))) return;
+    setData((d) => d && { ...d, sales: d.sales.filter((x) => x.id !== v.id) });
+    store.deleteSale(v.id);
   };
 
   const saveSettings = (s: Settings) => {
@@ -149,31 +228,61 @@ export default function App() {
 
   // ---------- tela ----------
   const current = view.page === "product" ? data.products.find((p) => p.id === view.id) : undefined;
-  const nav: { page: View["page"]; label: string }[] = [
-    { page: "products", label: "Produtos" },
-    { page: "materials", label: "Materiais" },
-    { page: "settings", label: "Configurações" },
-  ];
   const activeNav = view.page === "product" ? "products" : view.page;
 
   return (
-    <div className="app">
+    <div className={`app${collapsed ? " collapsed" : ""}`}>
       <aside className="sidebar">
+        <button
+          className={`edge-toggle${collapsed ? " collapsed" : ""}`}
+          onClick={toggleSidebar}
+          title={collapsed ? "Expandir menu" : "Recolher menu"}
+          aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+        >
+          <IconChevron size={18} />
+        </button>
         <div className="brand">
-          <span className="logo">◆</span> Loja 3D
+          <img className="logo-img" src={logo} alt="" />
+          <span className="label">Lumeli Ateliê</span>
         </div>
         <nav>
-          {nav.map((n) => (
-            <button
-              key={n.page}
-              className={activeNav === n.page ? "active" : ""}
-              onClick={() => setView({ page: n.page } as View)}
-            >
-              {n.label}
-            </button>
-          ))}
+          {NAV.map((g) => {
+            const isOpen = collapsed || (open[g.id] ?? true);
+            const hasActive = g.items.some((i) => i.page === activeNav);
+            return (
+              <div key={g.id} className="nav-group">
+                <button
+                  className={`nav-parent${hasActive ? " has-active" : ""}`}
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))}
+                >
+                  <span className={`chev${isOpen ? " open" : ""}`}>
+                    <IconChevron size={16} />
+                  </span>
+                  <span className="label">{g.label}</span>
+                </button>
+                {isOpen && (
+                  <div className="nav-children">
+                    {g.items.map((i) => (
+                      <button
+                        key={i.page}
+                        className={activeNav === i.page ? "active" : ""}
+                        onClick={() => setView({ page: i.page } as View)}
+                        title={i.label}
+                      >
+                        <span className="ico">{i.icon}</span>
+                        <span className="label">{i.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
-        <div className="sidebar-foot muted small">Salvamento automático</div>
+        <div className="sidebar-foot">
+          <div className="muted small label">Salvamento automático</div>
+        </div>
       </aside>
 
       <main className="main">
@@ -190,11 +299,14 @@ export default function App() {
               onBack={() => setView({ page: "products" })}
               onDuplicate={() => duplicateProduct(current)}
               onDelete={() => removeProduct(current)}
+              onFilesRemoved={(files) => filesRemovedFrom(current, files)}
+              onError={(text) => setToast({ text, error: true })}
             />
           ) : (
             <div className="page">Produto não encontrado.</div>
           ))}
         {view.page === "materials" && <MaterialsPage data={data} onSave={saveMaterial} onDelete={removeMaterial} />}
+        {view.page === "sales" && <SalesPage data={data} onSave={saveSale} onDelete={removeSale} />}
         {view.page === "settings" && (
           <SettingsPage
             data={data}
