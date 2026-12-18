@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Thumb } from "../components/Attachments";
 import { brl, pct } from "../lib/format";
 import { computeProduct } from "../lib/pricing";
 import type { AppData } from "../lib/types";
@@ -81,10 +82,16 @@ export function ProductsPage({ data, onOpen, onNew }: Props) {
               {rows.map(({ p, c }) => (
                 <tr key={p.id} onClick={() => onOpen(p.id)}>
                   <td>
-                    <div className="name">{p.name || "Sem nome"}</div>
-                    <div className="muted small">
-                      {c.qty > 1 ? `${c.qty} peças` : "Peça avulsa"}
-                      {c.incomplete && <span className="badge warn">Falta peso/tempo</span>}
+                    <div className="prod-cell">
+                      <Thumb file={p.photos[0]} className="small" />
+                      <div>
+                        <div className="name">{p.name || "Sem nome"}</div>
+                        <div className="muted small">
+                          {c.qty > 1 ? `${c.qty} peças` : "Peça avulsa"}
+                          {p.models.length > 0 && ` · ${p.models.length} modelo(s)`}
+                          {c.incomplete && <span className="badge warn">Falta peso/tempo</span>}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td className="muted">{c.channel.name}</td>

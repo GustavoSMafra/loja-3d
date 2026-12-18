@@ -61,9 +61,23 @@ export interface Settings {
   defaultPackaging: MaterialUse[];
 }
 
+/** Arquivo anexado ao produto (foto ou modelo 3D), guardado na pasta de dados do app. */
+export interface Attachment {
+  id: string;
+  /** Nome do arquivo guardado pelo app. */
+  stored: string;
+  /** Nome original, para exibir. */
+  name: string;
+  size: number;
+}
+
 export interface Product {
   id: string;
   name: string;
+  /** Fotos do produto; a primeira é a capa. */
+  photos: Attachment[];
+  /** Modelos da impressão (.3mf, .stl, .gcode…). */
+  models: Attachment[];
   channelId: string;
   /** Peças no anúncio (1 = peça avulsa; >1 = kit ou lote). */
   quantity: number;
@@ -89,8 +103,43 @@ export interface Product {
   updatedAt: number;
 }
 
+/** Etapas do pedido no quadro de vendas, em ordem. */
+export type SaleStage = "fila" | "imprimindo" | "acabamento" | "pintura" | "embalagem" | "enviado" | "concluido";
+
+export const SALE_STAGES: { id: SaleStage; label: string; color: string }[] = [
+  { id: "fila", label: "Fila de impressão", color: "#8a8178" },
+  { id: "imprimindo", label: "Imprimindo", color: "#3b82a0" },
+  { id: "acabamento", label: "Acabamento", color: "#c9a24a" },
+  { id: "pintura", label: "Pintura", color: "#a8415a" },
+  { id: "embalagem", label: "Embalagem", color: "#7c5cbf" },
+  { id: "enviado", label: "Enviado", color: "#2f8f83" },
+  { id: "concluido", label: "Concluído", color: "#15803d" },
+];
+
+export interface Sale {
+  id: string;
+  customer: string;
+  /** Produto cadastrado (pode ter sido excluído depois; o nome fica guardado). */
+  productId: string | null;
+  productName: string;
+  quantity: number;
+  /** Valor total do pedido (R$). */
+  total: number;
+  stage: SaleStage;
+  /** Datas no formato AAAA-MM-DD; vazio = sem prazo. */
+  dueDate: string;
+  trackingCode: string;
+  notes: string;
+  createdAt: number;
+  /** Quando mudou de etapa pela última vez. */
+  stageAt: number;
+  /** Posição dentro da raia (menor = mais acima). Vazio = ordem de chegada. */
+  order?: number;
+}
+
 export interface AppData {
   settings: Settings;
   materials: Material[];
   products: Product[];
+  sales: Sale[];
 }

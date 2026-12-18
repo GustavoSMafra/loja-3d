@@ -3,7 +3,8 @@ import { MaterialList } from "../components/MaterialList";
 import { NumField, Section, SelectField, TextField } from "../components/Fields";
 import { brl, hoursLabel, num, pct } from "../lib/format";
 import { computeProduct, evaluatePrice, machineHourCost, tierFeeLabel, tierRangeLabel, unitCost } from "../lib/pricing";
-import type { AppData, Product } from "../lib/types";
+import { Attachments } from "../components/Attachments";
+import type { AppData, Attachment, Product } from "../lib/types";
 
 interface Props {
   product: Product;
@@ -12,9 +13,20 @@ interface Props {
   onBack: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onFilesRemoved: (files: Attachment[]) => void;
+  onError: (msg: string) => void;
 }
 
-export function ProductEditor({ product: p, data, onChange, onBack, onDuplicate, onDelete }: Props) {
+export function ProductEditor({
+  product: p,
+  data,
+  onChange,
+  onBack,
+  onDuplicate,
+  onDelete,
+  onFilesRemoved,
+  onError,
+}: Props) {
   const { settings: s, materials } = data;
   const c = useMemo(() => computeProduct(p, s, materials), [p, s, materials]);
   const [testPrice, setTestPrice] = useState<number | null>(null);
@@ -49,6 +61,16 @@ export function ProductEditor({ product: p, data, onChange, onBack, onDuplicate,
 
       <div className="editor">
         <div className="editor-form">
+          <Section title="Fotos e modelos 3D">
+            <Attachments
+              photos={p.photos}
+              models={p.models}
+              onChange={set}
+              onRemoved={onFilesRemoved}
+              onError={onError}
+            />
+          </Section>
+
           <Section title="Venda">
             <div className="grid-3">
               <SelectField label="Canal de venda" value={p.channelId} onChange={(v) => set({ channelId: v })}>

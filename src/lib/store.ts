@@ -1,7 +1,7 @@
 import { defaultSettings, seedData } from "./seed";
-import type { AppData, Material, Product, Settings } from "./types";
+import type { AppData, Material, Product, Sale, Settings } from "./types";
 
-type Table = "kv" | "materials" | "products";
+type Table = "kv" | "materials" | "products" | "sales";
 type Row = { id: string; data: string };
 
 interface Backend {
@@ -68,9 +68,16 @@ function enqueue(fn: () => Promise<void>): Promise<void> {
 async function writeAll(d: AppData) {
   await backend.clear("materials");
   await backend.clear("products");
+  await backend.clear("sales");
   for (const m of d.materials) await backend.put("materials", m.id, JSON.stringify(m));
   for (const p of d.products) await backend.put("products", p.id, JSON.stringify(p));
+  for (const v of d.sales) await backend.put("sales", v.id, JSON.stringify(v));
   await backend.put("kv", "settings", JSON.stringify(d.settings));
+}
+
+/** Produtos salvos antes dos anexos não têm photos/models. */
+export function normalizeProduct(p: Product): Product {
+  return { ...p, photos: p.photos ?? [], models: p.models ?? [] };
 }
 
 let loading: Promise<AppData> | null = null;
@@ -87,8 +94,9 @@ export function loadAll(): Promise<AppData> {
     }
     const settings: Settings = { ...defaultSettings(), ...JSON.parse(settingsRow.data) };
     const materials: Material[] = (await backend.all("materials")).map((r) => JSON.parse(r.data));
-    const products: Product[] = (await backend.all("products")).map((r) => JSON.parse(r.data));
-    return { settings, materials, products };
+    const products: Product[] = (await backend.all("products")).map((r) => normalizeProduct(JSON.parse(r.data)));
+    const sales: Sale[] = (await backend.all("sales")).map((r) => JSON.parse(r.data));
+    return { settings, materials, products, sales };
   })();
   return loading;
 }
@@ -98,4 +106,6 @@ export const saveMaterial = (m: Material) => enqueue(() => backend.put("material
 export const deleteMaterial = (id: string) => enqueue(() => backend.del("materials", id));
 export const saveProduct = (p: Product) => enqueue(() => backend.put("products", p.id, JSON.stringify(p)));
 export const deleteProduct = (id: string) => enqueue(() => backend.del("products", id));
+export const saveSale = (v: Sale) => enqueue(() => backend.put("sales", v.id, JSON.stringify(v)));
+export const deleteSale = (id: string) => enqueue(() => backend.del("sales", id));
 export const replaceAll = (d: AppData) => enqueue(() => writeAll(d));

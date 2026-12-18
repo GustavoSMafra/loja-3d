@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Loja 3D",
+  "productName": "Lumeli Ateliê",
   "version": "0.1.0",
   "identifier": "com.loja3d.app",
   "build": {
@@ -12,12 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "Loja 3D — Custos e Precificação",
+        "title": "Lumeli Ateliê — Custos e Precificação",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
         "minHeight": 640,
-        "center": true
+        "center": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {

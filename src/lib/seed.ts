@@ -51,5 +51,5 @@ const MATERIALS: Material[] = [
 
 /** Dados do primeiro uso: configurações padrão e materiais de exemplo, sem produtos. */
 export function seedData(): AppData {
-  return { settings: defaultSettings(), materials: MATERIALS.map((m) => ({ ...m })), products: [] };
+  return { settings: defaultSettings(), materials: MATERIALS.map((m) => ({ ...m })), products: [], sales: [] };
 }
